@@ -2,7 +2,7 @@ name: Fuse Fonts
 
 on:
   schedule:
-    - cron: "0 */4 * * *"
+    - cron: "0 */8 * * 1,4,0"
   push:
     branches:
       - "**"
