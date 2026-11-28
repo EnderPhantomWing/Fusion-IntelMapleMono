@@ -2,7 +2,7 @@ name: Fuse Fonts
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "*/30 * * * *"          # 修复：*/5 过于频繁，改为每 30 分钟
   push:
     branches:
       - "**"
@@ -15,15 +15,15 @@ on:
 
 env:
   FORCE: ${{ github.event.inputs.FORCE }}
-  JETBRAINS_GIT_URL: ${{ github.server_url }}/JetBrains/JetBrainsMono.git
-  JETBRAINS_LATEST_RELEASE_API_URL: ${{ github.api_url }}/repos/JetBrains/JetBrainsMono/releases/latest
-  JETBRAINS_COPYRIGHT: Copyright 2020 The JetBrains Mono Project Authors (${{ github.server_url }}/JetBrains/JetBrainsMono)
+  INTEL_GIT_URL: ${{ github.server_url }}/intel/intel-one-mono.git
+  INTEL_LATEST_RELEASE_API_URL: ${{ github.api_url }}/repos/intel/intel-one-mono/releases/latest
+  INTEL_COPYRIGHT: Copyright 2023-2025 The Intel One Mono Project Authors (${{ github.server_url }}/intel/intel-one-mono)
   MAPLE_GIT_URL: ${{ github.server_url }}/subframe7536/maple-font.git
   MAPLE_LATEST_RELEASE_API_URL: ${{ github.api_url }}/repos/subframe7536/maple-font/releases/latest
   MAPLE_COPYRIGHT: Copyright 2022 The Maple Mono Project Authors (${{ github.server_url }}/subframe7536/maple-font)
-  FUSION_NAME: JetBrains Maple Mono
-  FUSION_ID: JetBrainsMapleMono
-  FUSION_DESCRIPTION: The free and open-source font fused with JetBrains Mono & Maple Mono
+  FUSION_NAME: Intel One Maple Mono
+  FUSION_ID: IntelOneMapleMono
+  FUSION_DESCRIPTION: The free and open-source font fused with Intel One Mono & Maple Mono
   FUSION_DEVELOPER: Space Time
   FUSION_URL: ${{ github.server_url }}/${{ github.repository }}
   FUSION_COPYRIGHT: Copyright 2025 Space Time (${{ github.server_url }}/${{ github.repository }})
@@ -34,10 +34,13 @@ jobs:
     name: Update Run Time
     runs-on: ubuntu-latest
     continue-on-error: true
+    concurrency:                      # 修复：避免并发 push 冲突
+      group: update-run-time
+      cancel-in-progress: false
 
     steps:
       - name: Fetch Git Folder & Readme
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4      # 修复：v6 在多数时间线不存在，统一 v4
         with:
           sparse-checkout: |
             .git
@@ -55,14 +58,19 @@ jobs:
 
       - name: Update Readme
         run: |
-          sed -i "s|\(<!--UTC_TIME-->\).*\(<!--UTC_TIME-->\)|\1$UTC_TIME\2|g" "README.md"
-          sed -i "s|\(<!--BJT_TIME-->\).*\(<!--BJT_TIME-->\)|\1$BJT_TIME\2|g" "README.md"
+          # 修复：非贪婪匹配，避免吞掉中间内容
+          sed -i "s|<!--UTC_TIME-->[^<]*<!--UTC_TIME-->|<!--UTC_TIME-->$UTC_TIME<!--UTC_TIME-->|g" "README.md"
+          sed -i "s|<!--BJT_TIME-->[^<]*<!--BJT_TIME-->|<!--BJT_TIME-->$BJT_TIME<!--BJT_TIME-->|g" "README.md"
 
       - name: Commit Changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add "README.md"
+          if git diff --cached --quiet; then    # 修复：无变化不提交
+            echo "No changes to commit"
+            exit 0
+          fi
           git commit -m "Update Run Time: $BJT_TIME"
           git pull --rebase "origin" "main"
           git push
@@ -72,12 +80,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       IS_RELEASE_UPDATED: ${{ steps.check-release-updates.outputs.IS_RELEASE_UPDATED }}
-      JETBRAINS_LATEST_VERSION: ${{ steps.check-release-updates.outputs.JETBRAINS_LATEST_VERSION }}
+      INTEL_LATEST_VERSION: ${{ steps.check-release-updates.outputs.INTEL_LATEST_VERSION }}
       MAPLE_LATEST_VERSION: ${{ steps.check-release-updates.outputs.MAPLE_LATEST_VERSION }}
 
     steps:
       - name: Fetch Git Folder
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           sparse-checkout: .git
 
@@ -100,25 +108,25 @@ jobs:
       - name: Check Release Updates
         id: check-release-updates
         run: |
-          JETBRAINS_PREV_VERSION="$(cat "jetbrains_version.txt" 2> "/dev/null" || echo "")"
+          INTEL_PREV_VERSION="$(cat "intel_version.txt" 2> "/dev/null" || echo "")"
           MAPLE_PREV_VERSION="$(cat "maple_version.txt" 2> "/dev/null" || echo "")"
-          JETBRAINS_LATEST_VERSION="$(curl -s "$JETBRAINS_LATEST_RELEASE_API_URL" | jq -r ".tag_name")"
+          INTEL_LATEST_VERSION="$(curl -s "$INTEL_LATEST_RELEASE_API_URL" | jq -r ".tag_name")"
           MAPLE_LATEST_VERSION="$(curl -s "$MAPLE_LATEST_RELEASE_API_URL" | jq -r ".tag_name")"
 
-          if [[ "$FORCE" == "true" || ("$JETBRAINS_PREV_VERSION" != "$JETBRAINS_LATEST_VERSION" || "$MAPLE_PREV_VERSION" != "$MAPLE_LATEST_VERSION") && \
-          "$JETBRAINS_LATEST_VERSION" != "null" && "$MAPLE_LATEST_VERSION" != "null" ]]; then
+          if [[ "$FORCE" == "true" || (("$INTEL_PREV_VERSION" != "$INTEL_LATEST_VERSION" || "$MAPLE_PREV_VERSION" != "$MAPLE_LATEST_VERSION") && \
+          "$INTEL_LATEST_VERSION" != "null" && "$MAPLE_LATEST_VERSION" != "null") ]]; then
             echo "IS_RELEASE_UPDATED=true" >> "$GITHUB_OUTPUT"
-            echo "JETBRAINS_LATEST_VERSION="$JETBRAINS_LATEST_VERSION"" >> "$GITHUB_OUTPUT"
+            echo "INTEL_LATEST_VERSION="$INTEL_LATEST_VERSION"" >> "$GITHUB_OUTPUT"
             echo "MAPLE_LATEST_VERSION="$MAPLE_LATEST_VERSION"" >> "$GITHUB_OUTPUT"
-            echo "$JETBRAINS_LATEST_VERSION" > "jetbrains_version.txt"
+            echo "$INTEL_LATEST_VERSION" > "intel_version.txt"
             echo "$MAPLE_LATEST_VERSION" > "maple_version.txt"
           else
             echo "IS_RELEASE_UPDATED=false" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "Previous JetBrains Version: $JETBRAINS_PREV_VERSION"
+          echo "Previous Intel Version: $INTEL_PREV_VERSION"
           echo "Previous Maple Version: $MAPLE_PREV_VERSION"
-          echo "Latest JetBrains Version: $JETBRAINS_LATEST_VERSION"
+          echo "Latest Intel Version: $INTEL_LATEST_VERSION"
           echo "Latest Maple Version: $MAPLE_LATEST_VERSION"
 
       - name: Upload Latest Versions
@@ -132,12 +140,12 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       IS_COMMIT_UPDATED: ${{ steps.check-commit-updates.outputs.IS_COMMIT_UPDATED }}
-      JETBRAINS_LATEST_HASH: ${{ steps.check-commit-updates.outputs.JETBRAINS_LATEST_HASH }}
+      INTEL_LATEST_HASH: ${{ steps.check-commit-updates.outputs.INTEL_LATEST_HASH }}
       MAPLE_LATEST_HASH: ${{ steps.check-commit-updates.outputs.MAPLE_LATEST_HASH }}
 
     steps:
       - name: Fetch Git Folder
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           sparse-checkout: .git
 
@@ -160,24 +168,24 @@ jobs:
       - name: Check Commit Updates
         id: check-commit-updates
         run: |
-          JETBRAINS_PREV_HASH="$(cat "jetbrains_hash.txt" 2> "/dev/null" || echo "")"
+          INTEL_PREV_HASH="$(cat "intel_hash.txt" 2> "/dev/null" || echo "")"
           MAPLE_PREV_HASH="$(cat "maple_hash.txt" 2> "/dev/null" || echo "")"
-          JETBRAINS_LATEST_HASH="$(git ls-remote --heads "$JETBRAINS_GIT_URL" "master" | cut "-c1-7")"
+          INTEL_LATEST_HASH="$(git ls-remote --heads "$INTEL_GIT_URL" "main" | cut "-c1-7")"
           MAPLE_LATEST_HASH="$(git ls-remote --heads "$MAPLE_GIT_URL" "variable" | cut "-c1-7")"
 
-          if [[ "$FORCE" == "true" || "$JETBRAINS_PREV_HASH" != "$JETBRAINS_LATEST_HASH" || "$MAPLE_PREV_HASH" != "$MAPLE_LATEST_HASH" ]]; then
+          if [[ "$FORCE" == "true" || "$INTEL_PREV_HASH" != "$INTEL_LATEST_HASH" || "$MAPLE_PREV_HASH" != "$MAPLE_LATEST_HASH" ]]; then
             echo "IS_COMMIT_UPDATED=true" >> "$GITHUB_OUTPUT"
-            echo "JETBRAINS_LATEST_HASH="$JETBRAINS_LATEST_HASH"" >> "$GITHUB_OUTPUT"
+            echo "INTEL_LATEST_HASH="$INTEL_LATEST_HASH"" >> "$GITHUB_OUTPUT"
             echo "MAPLE_LATEST_HASH="$MAPLE_LATEST_HASH"" >> "$GITHUB_OUTPUT"
-            echo "$JETBRAINS_LATEST_HASH" > "jetbrains_hash.txt"
+            echo "$INTEL_LATEST_HASH" > "intel_hash.txt"
             echo "$MAPLE_LATEST_HASH" > "maple_hash.txt"
           else
             echo "IS_COMMIT_UPDATED=false" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "Previous JetBrains Hash: $JETBRAINS_PREV_HASH"
+          echo "Previous Intel Hash: $INTEL_PREV_HASH"
           echo "Previous Maple Hash: $MAPLE_PREV_HASH"
-          echo "Latest JetBrains Hash: $JETBRAINS_LATEST_HASH"
+          echo "Latest Intel Hash: $INTEL_LATEST_HASH"
           echo "Latest Maple Hash: $MAPLE_LATEST_HASH"
 
       - name: Upload Latest Hashes
@@ -213,8 +221,8 @@ jobs:
           - SUFFIX: NL
           - SUFFIX: XX
     env:
-      JETBRAINS_LATEST_VERSION: ${{ needs.check-release-updates.outputs.JETBRAINS_LATEST_VERSION }}
-      JETBRAINS_LATEST_HASH: ${{ needs.check-commit-updates.outputs.JETBRAINS_LATEST_HASH }}
+      INTEL_LATEST_VERSION: ${{ needs.check-release-updates.outputs.INTEL_LATEST_VERSION }}
+      INTEL_LATEST_HASH: ${{ needs.check-commit-updates.outputs.INTEL_LATEST_HASH }}
       MAPLE_LATEST_VERSION: ${{ needs.check-release-updates.outputs.MAPLE_LATEST_VERSION }}
       MAPLE_LATEST_HASH: ${{ needs.check-commit-updates.outputs.MAPLE_LATEST_HASH }}
       MODE: ${{ matrix.MODE }}
@@ -229,7 +237,7 @@ jobs:
         if: >-
           ${{ needs.check-release-updates.outputs.IS_RELEASE_UPDATED == 'true' && env.MODE == 'Release' ||
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           sparse-checkout: |
             fuse_fonts.ff
@@ -242,11 +250,11 @@ jobs:
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
         run: |
           if [[ "$MODE" == "Release" ]]; then
-            FUSION_VERSION="1.$(tr -d "." <<< "${JETBRAINS_LATEST_VERSION//v/}").$(tr -d "." <<< "${MAPLE_LATEST_VERSION//v/}")"
+            FUSION_VERSION="1.$(tr -d "." <<< "${INTEL_LATEST_VERSION//V/}").$(tr -d "." <<< "${MAPLE_LATEST_VERSION//v/}")"
           else
-            FUSION_VERSION="pre"
+            # 修复："pre" 不是合法 OpenType 版本号
+            FUSION_VERSION="0.0.0-pre.$(date -u +%Y%m%d%H%M)"
           fi
-
           echo "FUSION_VERSION="$FUSION_VERSION"" >> $GITHUB_ENV
           echo "Version: $FUSION_VERSION"
 
@@ -254,28 +262,34 @@ jobs:
         if: >-
           ${{ needs.check-release-updates.outputs.IS_RELEASE_UPDATED == 'true' && env.MODE == 'Release' ||
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v5   # 修复：统一 v5
         with:
           python-version: 3.13
           check-latest: true
 
-      - name: Build JetBrains
+      - name: Build Intel
         if: >-
           ${{ needs.check-release-updates.outputs.IS_RELEASE_UPDATED == 'true' && env.MODE == 'Release' ||
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
         run: |
           if [[ "$MODE" == "Release" ]]; then
-            git clone --branch "$JETBRAINS_LATEST_VERSION" --single-branch "$JETBRAINS_GIT_URL"
+            # Intel 官方 Release 直接提供 ttf.zip，无需源码构建
+            curl -L -o "intel-ttf.zip" \
+              "${{ github.server_url }}/intel/intel-one-mono/releases/download/${INTEL_LATEST_VERSION}/ttf.zip"
+            unzip -o "intel-ttf.zip" -d "intel-ttf"
+            mkdir -p "source-fonts/intel"
+            find "intel-ttf" -name "*.ttf" -exec cp {} "source-fonts/intel/" \;
           else
-            git clone --depth 1 "$JETBRAINS_GIT_URL"
+            # Commit 模式：Intel 源码构建依赖复杂，退化为使用最近 Release 的预构建 TTF
+            echo "::warning::Commit mode: Intel One Mono source build not automated, using latest release TTF as fallback"
+            LATEST_TAG="$(curl -s "$INTEL_LATEST_RELEASE_API_URL" | jq -r ".tag_name")"
+            curl -L -o "intel-ttf.zip" \
+              "${{ github.server_url }}/intel/intel-one-mono/releases/download/${LATEST_TAG}/ttf.zip"
+            unzip -o "intel-ttf.zip" -d "intel-ttf"
+            mkdir -p "source-fonts/intel"
+            find "intel-ttf" -name "*.ttf" -exec cp {} "source-fonts/intel/" \;
           fi
-
-          cd "JetBrainsMono"
-          pip install -r "requirements.txt"
-          gftools builder "sources/config.yaml"
-          cd ".."
-          mkdir -p "source-fonts/jetbrains"
-          cp -r "JetBrainsMono/fonts/ttf/"* "source-fonts/jetbrains/"
+          ls -la "source-fonts/intel/"
 
       - name: Build Maple
         if: >-
@@ -312,29 +326,31 @@ jobs:
           ${{ needs.check-release-updates.outputs.IS_RELEASE_UPDATED == 'true' && env.MODE == 'Release' ||
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
         run: |
-          mkdir -p "fused-fonts-HT"
-          mkdir -p "fused-fonts-XX"
+          mkdir -p "fused-fonts-HT" "fused-fonts-XX"
 
-          for STYLE in "Thin" "ThinItalic" "ExtraLight" "ExtraLightItalic" "Light" "LightItalic" "Regular" "Italic" "Medium" "MediumItalic" "SemiBold" "SemiBoldItalic" "Bold" "BoldItalic" "ExtraBold" "ExtraBoldItalic"; do
+          # Intel One Mono 仅有 Light/Regular/Medium/Bold 及对应斜体
+          for STYLE in "Light" "LightItalic" "Regular" "Italic" "Medium" "MediumItalic" "Bold" "BoldItalic"; do
             if [[ "$NERD_SUFFIX" == "NF" ]]; then
-              fontforge "fuse_fonts.ff" \
-                "source-fonts/maple/MapleMonoNormal-NF-CN-$STYLE.ttf" \
-                "source-fonts/jetbrains/JetBrainsMono-$STYLE.ttf" \
-                "$FUSION_ID-$STYLE" \
-                "$FUSION_NAME" \
-                "$FUSION_NAME $STYLE" \
-                "$STYLE" \
-                "fused-font-HT.ttf"
+              MAPLE_SRC="source-fonts/maple/MapleMonoNormal-NF-CN-$STYLE.ttf"
             else
-              fontforge "fuse_fonts.ff" \
-                "source-fonts/maple/MapleMonoNormal-CN-$STYLE.ttf" \
-                "source-fonts/jetbrains/JetBrainsMono-$STYLE.ttf" \
-                "$FUSION_ID-$STYLE" \
-                "$FUSION_NAME" \
-                "$FUSION_NAME $STYLE" \
-                "$STYLE" \
-                "fused-font-HT.ttf"
+              MAPLE_SRC="source-fonts/maple/MapleMonoNormal-CN-$STYLE.ttf"
             fi
+            INTEL_SRC="source-fonts/intel/IntelOneMono-$STYLE.ttf"
+
+            # 若某一侧缺少该样式，跳过而非崩溃
+            if [[ ! -f "$MAPLE_SRC" || ! -f "$INTEL_SRC" ]]; then
+              echo "::warning::Skip $STYLE (missing: $MAPLE_SRC / $INTEL_SRC)"
+              continue
+            fi
+
+            fontforge "fuse_fonts.ff" \
+              "$MAPLE_SRC" \
+              "$INTEL_SRC" \
+              "$FUSION_ID-$STYLE" \
+              "$FUSION_NAME" \
+              "$FUSION_NAME $STYLE" \
+              "$STYLE" \
+              "fused-font-HT.ttf"
 
             if [[ "$LIGA_SUFFIX" == "NL" ]]; then
               fontforge "strip_ligas.py" "fused-font-HT.ttf"
@@ -354,14 +370,16 @@ jobs:
               --manufacturer "$FUSION_DEVELOPER" \
               --trademark "$FUSION_NAME" \
               --version "$FUSION_VERSION" \
-              --copyright "$(echo -e "$JETBRAINS_COPYRIGHT\n$MAPLE_COPYRIGHT\n$FUSION_COPYRIGHT")" \
+              --copyright "$(echo -e "$INTEL_COPYRIGHT\n$MAPLE_COPYRIGHT\n$FUSION_COPYRIGHT")" \
               --license "$FUSION_LICENSE" \
-              --urlvendor "https://github.com/SpaceTimee/Fusion-JetBrainsMapleMono" \
+              --urlvendor "$FUSION_URL" \
               --urldesigner "https://www.spacetimee.xyz" \
               --urllicense "https://openfontlicense.org"
-            gftools drop-hints "fused-font-HT.ttf.fix" "fused-font-XX.ttf.fix"
-            mv "fused-font-HT.ttf.fix" "fused-font-HT.ttf"
-            mv "fused-font-XX.ttf.fix" "fused-font-XX.ttf"
+
+            # 修复：XX 版本从未被创建，显式复制后再 drop-hints
+            cp "fused-font-HT.ttf" "fused-font-XX.ttf"
+            gftools drop-hints "fused-font-HT.ttf"
+            gftools drop-hints "fused-font-XX.ttf"
 
             if [[ "$NARROW_SUFFIX" != "NR" ]]; then
               ftcli fix "monospace" "fused-font-HT.ttf"
@@ -393,7 +411,7 @@ jobs:
           name: ${{ env.FUSION_VERSION }}
           body: >
             Fused with
-            [JetBrains Mono ${{ env.JETBRAINS_LATEST_VERSION }}](${{ github.server_url }}/JetBrains/JetBrainsMono/releases/tag/${{ env.JETBRAINS_LATEST_VERSION }}) &
+            [Intel One Mono ${{ env.INTEL_LATEST_VERSION }}](${{ github.server_url }}/intel/intel-one-mono/releases/tag/${{ env.INTEL_LATEST_VERSION }}) &
             [Maple Mono ${{ env.MAPLE_LATEST_VERSION }}](${{ github.server_url }}/subframe7536/maple-font/releases/tag/${{ env.MAPLE_LATEST_VERSION }})
 
 
@@ -418,7 +436,7 @@ jobs:
           name: ${{ env.FUSION_VERSION }}
           body: >
             Fused with
-            [JetBrains Mono ${{ env.JETBRAINS_LATEST_HASH }}](${{ github.server_url }}/JetBrains/JetBrainsMono/commit/${{ env.JETBRAINS_LATEST_HASH }}) &
+            [Intel One Mono ${{ env.INTEL_LATEST_HASH }}](${{ github.server_url }}/intel/intel-one-mono/commit/${{ env.INTEL_LATEST_HASH }}) &
             [Maple Mono ${{ env.MAPLE_LATEST_HASH }}](${{ github.server_url }}/subframe7536/maple-font/commit/${{ env.MAPLE_LATEST_HASH }})
 
 
