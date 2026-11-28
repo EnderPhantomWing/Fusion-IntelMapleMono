@@ -2,7 +2,7 @@ name: Fuse Fonts
 
 on:
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: "*/30 * * * *"
   push:
     branches:
       - "**"
@@ -296,7 +296,6 @@ jobs:
             exit 1
           fi
 
-          # V1.5.0 起 TTF 资产名为 intel-one-mono-ttf.zip
           INTEL_URL="${{ github.server_url }}/intel/intel-one-mono/releases/download/${INTEL_LATEST_VERSION}/intel-one-mono-ttf.zip"
           echo "Downloading Intel One Mono $INTEL_LATEST_VERSION from $INTEL_URL"
 
@@ -335,12 +334,14 @@ jobs:
             cp -r "maple-font/fonts/CN/"* "source-fonts/maple/"
           fi
 
-      - name: Install FontForge & FtCli
+      - name: Install FontForge, Gftools & FtCli
         if: >-
           ${{ needs.check-release-updates.outputs.IS_RELEASE_UPDATED == 'true' && env.MODE == 'Release' ||
           needs.check-commit-updates.outputs.IS_COMMIT_UPDATED == 'true' && env.MODE == 'Commit' }}
         run: |
           sudo apt-get -y install "fontforge"
+          pip install "fonttools"
+          pip install "gftools"
           pip install "foundrytools-cli"
 
       - name: Fuse Fonts
@@ -396,10 +397,9 @@ jobs:
               --urldesigner "https://www.spacetimee.xyz" \
               --urllicense "https://openfontlicense.org"
 
+            # HT 保留 hinting，XX 移除 hinting（语义正确）
             cp "fused-font-HT.ttf" "fused-font-XX.ttf"
-            gftools drop-hints "fused-font-HT.ttf" "fused-font-HT.ttf.fix"
-            gftools drop-hints "fused-font-XX.ttf" "fused-font-XX.ttf.fix"
-            mv "fused-font-HT.ttf.fix" "fused-font-HT.ttf"
+            gftools fix-nonhinting "fused-font-XX.ttf" "fused-font-XX.ttf.fix"
             mv "fused-font-XX.ttf.fix" "fused-font-XX.ttf"
 
             if [[ "$NARROW_SUFFIX" != "NR" ]]; then
